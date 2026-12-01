@@ -1,8 +1,14 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import { db } from "@/lib/firebase";
-import { collection, addDoc, serverTimestamp } from "firebase/firestore";
+import {
+  collection,
+  doc,
+  runTransaction,
+  serverTimestamp,
+} from "firebase/firestore";
 import {
   User,
   Phone,
@@ -13,6 +19,8 @@ import {
   AlertCircle,
   Loader2,
   Printer,
+  Search,
+  ShieldCheck,
 } from "lucide-react";
 
 export default function AdmissionFormPage() {
@@ -84,23 +92,45 @@ export default function AdmissionFormPage() {
 
     setLoading(true);
     try {
-      const randomNum = Math.floor(1000 + Math.random() * 9000);
-      const applicationNo = `SC-${formData.academicYear}-${randomNum}`;
+      const counterRef = doc(db, "counters", `admission_${formData.academicYear}`);
+      const newApplicantRef = doc(collection(db, "applicants"));
 
-      const payload = {
-        ...formData,
-        applicationNo,
-        status: "รอตรวจสอบเอกสาร",
-        createdAt: serverTimestamp(),
-      };
+      const savedPayload = await runTransaction(db, async (transaction) => {
+        const counterSnap = await transaction.get(counterRef);
+        const currentCount = counterSnap.exists()
+          ? counterSnap.data().lastNumber || 0
+          : 0;
+        const nextNumber = currentCount + 1;
 
-      const docRef = await addDoc(collection(db, "applicants"), payload);
-      setSubmittedData({ id: docRef.id, ...payload });
+        // รันเลข 4 หลักเริ่มจาก 0001 เช่น SC-2570-0001
+        const paddedNumber = String(nextNumber).padStart(4, "0");
+        const applicationNo = `SC-${formData.academicYear}-${paddedNumber}`;
+
+        const payload = {
+          ...formData,
+          applicationNo,
+          sequenceNumber: nextNumber,
+          status: "รอตรวจสอบเอกสาร",
+          isViewed: false,
+          createdAt: serverTimestamp(),
+        };
+
+        transaction.set(
+          counterRef,
+          { lastNumber: nextNumber, updatedAt: serverTimestamp() },
+          { merge: true }
+        );
+        transaction.set(newApplicantRef, payload);
+
+        return { id: newApplicantRef.id, ...payload };
+      });
+
+      setSubmittedData(savedPayload);
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
       console.error("Error submitting admission:", err);
       setErrorMsg(
-        "เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตและค่า Firebase Config"
+        "เกิดข้อผิดพลาดในการบันทึกข้อมูล กรุณาตรวจสอบการเชื่อมต่ออินเทอร์เน็ตหรือสิทธิ์การเขียนข้อมูลใน Firebase"
       );
     } finally {
       setLoading(false);
@@ -275,9 +305,25 @@ export default function AdmissionFormPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-100 py-8 px-4">
+    <div className="min-h-screen bg-slate-100 py-6 px-4">
       <div className="max-w-3xl mx-auto">
-        {/* แบนเนอร์หัวฟอร์ม (โลโก้ลอยบนพื้นน้ำเงิน ไม่มีกรอบขาว) */}
+        <div className="flex flex-wrap items-center justify-end gap-2 mb-4">
+          <Link
+            href="/status"
+            className="inline-flex items-center gap-1.5 bg-white hover:bg-blue-50 text-blue-800 border border-blue-200 text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition"
+          >
+            <Search className="w-4 h-4" />
+            ตรวจสอบสถานะการสมัคร
+          </Link>
+          <Link
+            href="/admin"
+            className="inline-flex items-center gap-1.5 bg-slate-800 hover:bg-slate-900 text-white text-sm font-semibold px-4 py-2 rounded-xl shadow-sm transition"
+          >
+            <ShieldCheck className="w-4 h-4" />
+            สำหรับเจ้าหน้าที่
+          </Link>
+        </div>
+
         <div className="bg-gradient-to-r from-blue-900 to-blue-700 text-white rounded-t-2xl p-6 md:p-8 shadow-md">
           <div className="flex items-center gap-4">
             <img
