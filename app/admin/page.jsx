@@ -31,6 +31,31 @@ import {
 
 const ADMIN_PASSCODE = "sichon2570";
 
+const formatThaiDate = (dateStr) => {
+  if (!dateStr) return null;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+  const [y, m, d] = parts;
+  const yearNum = parseInt(y, 10);
+  const thaiYear = yearNum < 2400 ? yearNum + 543 : yearNum;
+  const months = [
+    "มกราคม",
+    "กุมภาพันธ์",
+    "มีนาคม",
+    "เมษายน",
+    "พฤษภาคม",
+    "มิถุนายน",
+    "กรกฎาคม",
+    "สิงหาคม",
+    "กันยายน",
+    "ตุลาคม",
+    "พฤศจิกายน",
+    "ธันวาคม",
+  ];
+  const monthName = months[parseInt(m, 10) - 1] || m;
+  return `${parseInt(d, 10)} ${monthName} ${thaiYear}`;
+};
+
 export default function AdminDashboardPage() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [passcodeInput, setPasscodeInput] = useState("");
@@ -39,11 +64,11 @@ export default function AdminDashboardPage() {
   const [applicants, setApplicants] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState("");
-  const [filterDate, setFilterDate] = useState(""); // กรองตามวันที่ YYYY-MM-DD
+  const [filterDate, setFilterDate] = useState("");
   const [filterLevel, setFilterLevel] = useState("ALL");
   const [filterMajor, setFilterMajor] = useState("ALL");
   const [filterStatus, setFilterStatus] = useState("ALL");
-  const [filterReadState, setFilterReadState] = useState("ALL"); // ALL | UNREAD | READ
+  const [filterReadState, setFilterReadState] = useState("ALL");
 
   const [selectedApplicant, setSelectedApplicant] = useState(null);
   const [printApplicant, setPrintApplicant] = useState(null);
@@ -79,7 +104,6 @@ export default function AdminDashboardPage() {
     setPasscodeInput("");
   };
 
-  // แปลง Timestamp ของ Firestore เป็นวันที่ YYYY-MM-DD (เวลาไทย)
   const getLocalDateString = (createdAt) => {
     if (!createdAt) return "";
     const dateObj = createdAt.toDate ? createdAt.toDate() : new Date(createdAt);
@@ -121,7 +145,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // บันทึกสถานะ "ดูแล้ว" อัตโนมัติเมื่อแอดมินเปิดดูหรือสั่งพิมพ์
   const markAsViewed = async (item, viewedValue = true) => {
     if (Boolean(item.isViewed) === viewedValue) return;
     try {
@@ -174,6 +197,35 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const handleEnrollmentDateChange = async (id, newDate) => {
+    setUpdatingId(id);
+    try {
+      await updateDoc(doc(db, "applicants", id), {
+        enrollmentDate: newDate,
+        isViewed: true,
+      });
+      setApplicants((prev) =>
+        prev.map((item) =>
+          item.id === id
+            ? { ...item, enrollmentDate: newDate, isViewed: true }
+            : item
+        )
+      );
+      if (selectedApplicant && selectedApplicant.id === id) {
+        setSelectedApplicant((prev) => ({
+          ...prev,
+          enrollmentDate: newDate,
+          isViewed: true,
+        }));
+      }
+    } catch (err) {
+      console.error("Error updating enrollment date:", err);
+      alert("บันทึกวันนัดมอบตัวไม่สำเร็จ");
+    } finally {
+      setUpdatingId(null);
+    }
+  };
+
   const handleDelete = async (id, fullName) => {
     const confirmDelete = window.confirm(
       `ยืนยันการลบข้อมูลใบสมัครของ "${fullName}" ใช่หรือไม่? (ลบแล้วไม่สามารถกู้คืนได้)`
@@ -200,7 +252,6 @@ export default function AdminDashboardPage() {
     return `${y}-${m}-${d}`;
   };
 
-  // กรองรายชื่อตามเงื่อนไขที่เลือก
   const filteredApplicants = applicants.filter((item) => {
     const keyword = searchTerm.toLowerCase().trim();
     const fullName = `${item.prefix || ""}${item.firstName || ""} ${
@@ -245,6 +296,7 @@ export default function AdminDashboardPage() {
     const headers = [
       "เลขที่ใบสมัคร",
       "วันที่สมัคร",
+      "วันนัดมอบตัว",
       "ปีการศึกษา",
       "ระดับชั้น",
       "สาขาวิชา",
@@ -275,6 +327,7 @@ export default function AdminDashboardPage() {
     const rows = filteredApplicants.map((item) => [
       escapeCSV(item.applicationNo),
       escapeCSV(formatThaiDateTime(item.createdAt)),
+      escapeCSV(formatThaiDate(item.enrollmentDate) || ""),
       escapeCSV(item.academicYear),
       escapeCSV(item.level),
       escapeCSV(item.major),
@@ -313,8 +366,9 @@ export default function AdminDashboardPage() {
     document.body.removeChild(link);
   };
 
-  // โหมดพิมพ์ใบสมัคร A4 จากหน้าแอดมิน
   if (printApplicant) {
+    const formattedEnrollment = formatThaiDate(printApplicant.enrollmentDate);
+
     return (
       <div className="min-h-screen bg-slate-100 py-8 px-4 print:bg-white print:p-0">
         <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-6 md:p-10 border border-slate-200 print:shadow-none print:border-none">
@@ -339,7 +393,6 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* หัวใบสมัคร A4 */}
           <div className="border-b-2 border-slate-800 pb-4 mb-6 flex items-start justify-between gap-4">
             <div className="flex items-start gap-3.5">
               <img
@@ -453,17 +506,45 @@ export default function AdminDashboardPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-8 pt-10 text-center text-sm">
+            {/* วันนัดมอบตัวและหลักฐานการสมัครที่ต้องเตรียมมา */}
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-300 space-y-2 text-sm">
+              <p className="font-bold text-slate-900">
+                วันนัดมอบตัว:{" "}
+                {formattedEnrollment ? (
+                  <span className="text-blue-900 underline">{formattedEnrollment}</span>
+                ) : (
+                  <span className="font-normal">
+                    ........................................................................
+                  </span>
+                )}
+              </p>
+              <p className="font-semibold text-slate-800 pt-1">
+                หลักฐานการสมัครที่ต้องเตรียมมาด้วยในวันมอบตัว
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-slate-800 pl-1">
+                <li>วุฒิ ม.3, วุฒิ ม.6/ปวช จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน นักเรียน จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน บิดา จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน มารดา จำนวน 1 ฉบับ</li>
+                <li>รูปถ่าย ขนาด 1 นิ้ว จำนวน 2 รูป</li>
+              </ol>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 pt-8 text-center text-sm">
               <div>
-                <p>ลงชื่อ......................................................ผู้สมัคร</p>
+                <p className="whitespace-nowrap">
+                  ลงชื่อ.............................................ผู้สมัคร
+                </p>
                 <p className="mt-1">
                   ({printApplicant.prefix}
                   {printApplicant.firstName} {printApplicant.lastName})
                 </p>
               </div>
               <div>
-                <p>ลงชื่อ......................................................เจ้าหน้าที่รับสมัคร</p>
-                <p className="mt-1">(......................................................)</p>
+                <p className="whitespace-nowrap">
+                  ลงชื่อ.......................................เจ้าหน้าที่รับสมัคร
+                </p>
+                <p className="mt-1">(.............................................)</p>
               </div>
             </div>
           </div>
@@ -472,7 +553,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // หน้าจอล็อกอินสำหรับเจ้าหน้าที่
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-100 flex items-center justify-center p-4">
@@ -534,7 +614,6 @@ export default function AdminDashboardPage() {
     );
   }
 
-  // สรุปสถิติ
   const todayStr = getTodayString();
   const totalCount = applicants.length;
   const todayCount = applicants.filter(
@@ -547,7 +626,6 @@ export default function AdminDashboardPage() {
   return (
     <div className="min-h-screen bg-slate-100 py-6 px-4">
       <div className="max-w-7xl mx-auto space-y-6">
-        {/* แถบหัวข้อด้านบน */}
         <div className="bg-gradient-to-r from-blue-900 to-blue-700 text-white rounded-2xl p-5 md:p-6 shadow-md flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
             <img
@@ -590,7 +668,6 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* การ์ดสรุปยอด */}
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 md:gap-4">
           <div className="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
             <p className="text-xs font-medium text-slate-500">ผู้สมัครทั้งหมด</p>
@@ -632,9 +709,7 @@ export default function AdminDashboardPage() {
           </div>
         </div>
 
-        {/* แถบกรองตามวันที่ + ค้นหา + ตัวกรองต่างๆ */}
         <div className="bg-white rounded-2xl p-4 md:p-5 border border-slate-200 shadow-sm space-y-4">
-          {/* แถวที่ 1: เลือกดูรายวัน และค้นหา */}
           <div className="flex flex-col lg:flex-row gap-3 justify-between">
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2 bg-slate-50 border border-slate-300 rounded-xl px-3 py-1.5">
@@ -681,7 +756,6 @@ export default function AdminDashboardPage() {
             </div>
           </div>
 
-          {/* แถวที่ 2: ตัวกรองสถานะการดู / ระดับชั้น / สาขา / Export */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-100">
             <div className="flex flex-wrap gap-2">
               <select
@@ -740,7 +814,6 @@ export default function AdminDashboardPage() {
             </button>
           </div>
 
-          {/* ตารางแสดงรายชื่อผู้สมัคร */}
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-sm">
               <thead>
@@ -750,7 +823,7 @@ export default function AdminDashboardPage() {
                   <th className="py-3 px-3 font-semibold">รูปถ่าย</th>
                   <th className="py-3 px-3 font-semibold">ชื่อ - นามสกุล / เลขใบสมัคร</th>
                   <th className="py-3 px-3 font-semibold">ระดับ / สาขาวิชา</th>
-                  <th className="py-3 px-3 font-semibold">เบอร์โทร</th>
+                  <th className="py-3 px-3 font-semibold">วันนัดมอบตัว</th>
                   <th className="py-3 px-3 font-semibold">สถานะเอกสาร</th>
                   <th className="py-3 px-3 font-semibold text-center">ดู / ปริ้น / ลบ</th>
                 </tr>
@@ -781,7 +854,6 @@ export default function AdminDashboardPage() {
                             : "bg-blue-50/70 hover:bg-blue-100/60"
                         }`}
                       >
-                        {/* คอลัมน์แสดงว่าดูแล้วหรือยัง */}
                         <td className="py-2.5 px-3">
                           {isViewed ? (
                             <button
@@ -806,12 +878,10 @@ export default function AdminDashboardPage() {
                           )}
                         </td>
 
-                        {/* วันเวลาสมัคร */}
                         <td className="py-2.5 px-3 text-xs text-slate-600 whitespace-nowrap">
                           {formatThaiDateTime(item.createdAt)}
                         </td>
 
-                        {/* รูปถ่าย */}
                         <td className="py-2.5 px-3">
                           {item.photoBase64 ? (
                             <img
@@ -826,7 +896,6 @@ export default function AdminDashboardPage() {
                           )}
                         </td>
 
-                        {/* ชื่อและเลขที่ใบสมัคร */}
                         <td className="py-2.5 px-3">
                           <p
                             className={`text-slate-900 ${
@@ -841,7 +910,6 @@ export default function AdminDashboardPage() {
                           </p>
                         </td>
 
-                        {/* ระดับและสาขา */}
                         <td className="py-2.5 px-3">
                           <span className="inline-block bg-blue-100 text-blue-900 text-xs font-semibold px-2 py-0.5 rounded">
                             {item.level}
@@ -849,13 +917,16 @@ export default function AdminDashboardPage() {
                           <p className="text-xs text-slate-700 mt-0.5">{item.major}</p>
                         </td>
 
-                        {/* เบอร์โทร */}
-                        <td className="py-2.5 px-3 text-xs text-slate-700">
-                          <p>{item.phone}</p>
-                          <p className="text-slate-400">ผปค: {item.parentPhone}</p>
+                        <td className="py-2.5 px-3 text-xs whitespace-nowrap">
+                          {item.enrollmentDate ? (
+                            <span className="font-semibold text-blue-900">
+                              {formatThaiDate(item.enrollmentDate)}
+                            </span>
+                          ) : (
+                            <span className="text-slate-400">ยังไม่กำหนด</span>
+                          )}
                         </td>
 
-                        {/* สถานะเอกสาร */}
                         <td className="py-2.5 px-3">
                           <select
                             value={item.status || "รอตรวจสอบเอกสาร"}
@@ -879,12 +950,11 @@ export default function AdminDashboardPage() {
                           </select>
                         </td>
 
-                        {/* ปุ่มดู / ปริ้น / ลบ */}
                         <td className="py-2.5 px-3 text-center whitespace-nowrap">
                           <div className="inline-flex items-center gap-1">
                             <button
                               onClick={() => handleOpenDetail(item)}
-                              title="ดูรายละเอียดใบสมัคร"
+                              title="ดูรายละเอียดและตั้งวันนัดมอบตัว"
                               className="p-1.5 text-blue-700 hover:bg-blue-100 rounded-lg transition"
                             >
                               <Eye className="w-4 h-4" />
@@ -920,7 +990,6 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
-      {/* Modal ดูรายละเอียดผู้สมัครรายบุคคล */}
       {selectedApplicant && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
           <div className="bg-white rounded-2xl max-w-xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
@@ -989,6 +1058,27 @@ export default function AdminDashboardPage() {
                 {selectedApplicant.parentRelation}) • <strong>โทร:</strong>{" "}
                 {selectedApplicant.parentPhone}
               </p>
+            </div>
+
+            {/* ช่องกำหนดวันนัดมอบตัว */}
+            <div className="bg-blue-50/70 border border-blue-200 rounded-xl p-4 space-y-2">
+              <label className="block text-sm font-bold text-blue-950">
+                กำหนดวันนัดมอบตัว
+              </label>
+              <input
+                type="date"
+                value={selectedApplicant.enrollmentDate || ""}
+                disabled={updatingId === selectedApplicant.id}
+                onChange={(e) =>
+                  handleEnrollmentDateChange(selectedApplicant.id, e.target.value)
+                }
+                className="w-full rounded-xl border border-blue-300 bg-white px-4 py-2 text-sm text-slate-800 focus:ring-2 focus:ring-blue-600 focus:outline-none"
+              />
+              {selectedApplicant.enrollmentDate && (
+                <p className="text-xs text-blue-800 font-medium">
+                  วันที่นัดหมาย: {formatThaiDate(selectedApplicant.enrollmentDate)}
+                </p>
+              )}
             </div>
 
             <div className="flex flex-wrap justify-between items-center gap-2 pt-2">

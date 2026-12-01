@@ -15,6 +15,31 @@ import {
   AlertCircle,
 } from "lucide-react";
 
+const formatThaiDate = (dateStr) => {
+  if (!dateStr) return null;
+  const parts = dateStr.split("-");
+  if (parts.length !== 3) return dateStr;
+  const [y, m, d] = parts;
+  const yearNum = parseInt(y, 10);
+  const thaiYear = yearNum < 2400 ? yearNum + 543 : yearNum;
+  const months = [
+    "มกราคม",
+    "กุมภาพันธ์",
+    "มีนาคม",
+    "เมษายน",
+    "พฤษภาคม",
+    "มิถุนายน",
+    "กรกฎาคม",
+    "สิงหาคม",
+    "กันยายน",
+    "ตุลาคม",
+    "พฤศจิกายน",
+    "ธันวาคม",
+  ];
+  const monthName = months[parseInt(m, 10) - 1] || m;
+  return `${parseInt(d, 10)} ${monthName} ${thaiYear}`;
+};
+
 export default function CheckStatusPage() {
   const [idCard, setIdCard] = useState("");
   const [loading, setLoading] = useState(false);
@@ -78,6 +103,8 @@ export default function CheckStatusPage() {
   };
 
   if (applicant && printMode) {
+    const formattedEnrollment = formatThaiDate(applicant.enrollmentDate);
+
     return (
       <div className="min-h-screen bg-white py-8 px-4 print:p-0">
         <div className="max-w-3xl mx-auto">
@@ -210,17 +237,45 @@ export default function CheckStatusPage() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-8 pt-10 text-center text-sm">
+            {/* วันนัดมอบตัวและหลักฐานการสมัครที่ต้องเตรียมมา */}
+            <div className="bg-slate-50 p-4 rounded-xl border border-slate-300 space-y-2 text-sm">
+              <p className="font-bold text-slate-900">
+                วันนัดมอบตัว:{" "}
+                {formattedEnrollment ? (
+                  <span className="text-blue-900 underline">{formattedEnrollment}</span>
+                ) : (
+                  <span className="font-normal">
+                    ........................................................................
+                  </span>
+                )}
+              </p>
+              <p className="font-semibold text-slate-800 pt-1">
+                หลักฐานการสมัครที่ต้องเตรียมมาด้วยในวันมอบตัว
+              </p>
+              <ol className="list-decimal list-inside space-y-1 text-slate-800 pl-1">
+                <li>วุฒิ ม.3, วุฒิ ม.6/ปวช จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน นักเรียน จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน บิดา จำนวน 1 ฉบับ</li>
+                <li>สำเนาบัตรประชาชน มารดา จำนวน 1 ฉบับ</li>
+                <li>รูปถ่าย ขนาด 1 นิ้ว จำนวน 2 รูป</li>
+              </ol>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 print:grid-cols-2 gap-6 pt-8 text-center text-sm">
               <div>
-                <p>ลงชื่อ......................................................ผู้สมัคร</p>
+                <p className="whitespace-nowrap">
+                  ลงชื่อ.............................................ผู้สมัคร
+                </p>
                 <p className="mt-1">
                   ({applicant.prefix}
                   {applicant.firstName} {applicant.lastName})
                 </p>
               </div>
               <div>
-                <p>ลงชื่อ......................................................เจ้าหน้าที่รับสมัคร</p>
-                <p className="mt-1">(......................................................)</p>
+                <p className="whitespace-nowrap">
+                  ลงชื่อ.......................................เจ้าหน้าที่รับสมัคร
+                </p>
+                <p className="mt-1">(.............................................)</p>
               </div>
             </div>
           </div>
@@ -333,6 +388,11 @@ export default function CheckStatusPage() {
                     <strong>{applicant.level}</strong> • {applicant.major}
                   </p>
                   <p className="text-slate-500">สถานศึกษาเดิม: {applicant.prevSchool}</p>
+                  {applicant.enrollmentDate && (
+                    <p className="text-blue-800 font-semibold">
+                      วันนัดมอบตัว: {formatThaiDate(applicant.enrollmentDate)}
+                    </p>
+                  )}
                 </div>
               </div>
 
