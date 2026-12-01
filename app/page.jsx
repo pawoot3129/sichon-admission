@@ -144,7 +144,7 @@ export default function AdmissionFormPage() {
         const nextNumber = currentCount + 1;
 
         const paddedNumber = String(nextNumber).padStart(4, "0");
-        const applicationNo = `SC-${formData.academicYear}-${paddedNumber}`;
+        const applicationNo = `STC-${formData.academicYear}-${paddedNumber}`;
 
         const payload = {
           ...formData,
