@@ -29,7 +29,7 @@ import {
   CircleDot,
 } from "lucide-react";
 
-const ADMIN_PASSCODE = "sichon2570";
+const ADMIN_PASSCODE = "stc2570";
 
 const formatThaiDate = (dateStr) => {
   if (!dateStr) return null;
