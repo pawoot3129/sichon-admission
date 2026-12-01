@@ -23,6 +23,8 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
+const MAX_ENROLLMENT_DATE = "2027-06-10"; // 10 มิถุนายน 2570
+
 const formatThaiDate = (dateStr) => {
   if (!dateStr) return null;
   const parts = dateStr.split("-");
@@ -48,6 +50,14 @@ const formatThaiDate = (dateStr) => {
   return `${parseInt(d, 10)} ${monthName} ${thaiYear}`;
 };
 
+const getTodayInputDate = () => {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, "0");
+  const d = String(now.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+};
+
 export default function AdmissionFormPage() {
   const [loading, setLoading] = useState(false);
   const [submittedData, setSubmittedData] = useState(null);
@@ -58,6 +68,7 @@ export default function AdmissionFormPage() {
     academicYear: "2570",
     level: "ปวช. 1",
     major: "สาขาวิชาการบัญชี",
+    enrollmentDate: "",
     prefix: "นาย",
     firstName: "",
     lastName: "",
@@ -73,7 +84,6 @@ export default function AdmissionFormPage() {
     parentRelation: "บิดา/มารดา",
     parentPhone: "",
     photoBase64: "",
-    enrollmentDate: "",
   });
 
   const handlePhotoUpload = (e) => {
@@ -113,6 +123,11 @@ export default function AdmissionFormPage() {
 
     if (formData.idCard.length !== 13 || isNaN(formData.idCard)) {
       setErrorMsg("กรุณากรอกเลขประจำตัวประชาชน 13 หลักให้ถูกต้อง");
+      return;
+    }
+
+    if (formData.enrollmentDate && formData.enrollmentDate > MAX_ENROLLMENT_DATE) {
+      setErrorMsg("กรุณาเลือกวันนัดมอบตัวไม่เกินวันที่ 10 มิถุนายน 2570");
       return;
     }
 
@@ -175,7 +190,7 @@ export default function AdmissionFormPage() {
                 ส่งใบสมัครเรียนออนไลน์เรียบร้อยแล้ว!
               </h2>
               <p className="text-sm text-emerald-700">
-                กรุณาบันทึกหน้าจอ หรือกดปุ่ม &quot;พิมพ์ใบสมัคร&quot; เพื่อเก็บไว้เป็นหลักฐานในวันมอบตัว
+                กรุณาบันทึกหน้าจอ หรือกดปุ่ม &quot;พิมพ์ใบสมัคร&quot; พร้อมเตรียมหลักฐานมาติดต่อครูเวรในวันนัดมอบตัว
               </p>
             </div>
           </div>
@@ -293,7 +308,6 @@ export default function AdmissionFormPage() {
               </div>
             </div>
 
-            {/* วันนัดมอบตัวและหลักฐานการสมัครที่ต้องเตรียมมา */}
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-300 space-y-2 text-sm">
               <p className="font-bold text-slate-900">
                 วันนัดมอบตัว:{" "}
@@ -411,7 +425,7 @@ export default function AdmissionFormPage() {
           <section className="space-y-4">
             <h2 className="text-lg font-bold text-slate-800 border-b pb-2 flex items-center gap-2">
               <FileText className="w-5 h-5 text-blue-700" />
-              1. ระดับชั้นและสาขาวิชาที่ต้องการสมัคร
+              1. ระดับชั้น สาขาวิชา และวันนัดมอบตัว
             </h2>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -447,6 +461,25 @@ export default function AdmissionFormPage() {
                   <option value="สาขาวิชาการโรงแรม">สาขาวิชาการโรงแรม</option>
                   <option value="สาขาวิชาช่างยนต์">สาขาวิชาช่างยนต์</option>
                 </select>
+              </div>
+
+              <div className="md:col-span-2 bg-blue-50/60 border border-blue-200 rounded-xl p-4">
+                <label className="block text-sm font-semibold text-blue-950 mb-1">
+                  วันที่สะดวกเข้ามามอบตัวที่วิทยาลัย <span className="text-red-500">*</span>
+                </label>
+                <input
+                  type="date"
+                  name="enrollmentDate"
+                  required
+                  min={getTodayInputDate()}
+                  max={MAX_ENROLLMENT_DATE}
+                  value={formData.enrollmentDate}
+                  onChange={handleChange}
+                  className="w-full md:w-1/2 rounded-xl border border-blue-300 bg-white px-4 py-2.5 text-slate-800 focus:ring-2 focus:ring-blue-600 focus:outline-none"
+                />
+                <p className="text-xs text-blue-800 mt-1.5">
+                  * วิทยาลัยเปิดรับมอบตัวทุกวัน (มีครูเวรให้บริการ) เลือกได้ไม่เกินวันที่ 10 มิถุนายน 2570
+                </p>
               </div>
             </div>
           </section>
